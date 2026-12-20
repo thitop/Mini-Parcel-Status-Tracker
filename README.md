@@ -50,10 +50,10 @@ cp .env.example .env
 **Backend ผ่าน Docker** (ไม่ต้องติดตั้ง Python ในเครื่อง):
 
 ```bash
-docker compose run --rm backend pytest -v
+docker compose run --rm --no-deps backend pytest -v
 ```
 
-test ไม่ต่อ PostgreSQL หรือ Redis จริง ใช้ fake repository และ fakeredis แทน จึงรันได้ทันทีโดยไม่ต้องเปิด service อื่น
+test ไม่ต่อ PostgreSQL หรือ Redis จริง ใช้ fake repository และ fakeredis แทน `--no-deps` จึงสั่งไม่ให้เปิด service อื่นขึ้นมาด้วย
 
 **Backend แบบ local** (Python 3.14):
 
@@ -104,7 +104,7 @@ npm test
 
 ### รูปแบบ Error
 
-ทุก endpoint ตอบ error รูปแบบเดียวกัน:
+ทุก endpoint ตอบ error รูปแบบเดียวกัน รวมถึง error ที่ไม่คาดคิด (เช่น DB ล่ม) ซึ่งตอบ `500` code `INTERNAL_ERROR`:
 
 ```json
 { "error": { "code": "INVALID_STATUS_TRANSITION", "message": "Cannot change status from PENDING to SHIPPED. Allowed next: PACKED, CANCELLED" } }
@@ -117,10 +117,11 @@ npm test
 
 | HTTP | code | เมื่อไร |
 |---|---|---|
-| 422 | `VALIDATION_ERROR` | ข้อมูลว่าง/ยาวเกิน, status ไม่มีในระบบ, page หรือ id ไม่ถูกต้อง |
+| 422 | `VALIDATION_ERROR` | ข้อมูลว่าง/ยาวเกิน, status ไม่มีในระบบ, page (1–1,000,000) หรือ id ไม่ถูกต้อง |
 | 404 | `PARCEL_NOT_FOUND` | ไม่มีพัสดุ id นี้ |
 | 409 | `INVALID_STATUS_TRANSITION` | เปลี่ยนสถานะผิดกฎ, เปลี่ยนเป็นสถานะเดิม, อยู่ในสถานะสุดท้ายแล้ว หรือมีคนเปลี่ยนสถานะไปก่อน |
 | 500 | `TRACKING_NUMBER_GENERATION_FAILED` | สุ่มเลขพัสดุชนกับของเดิม 3 ครั้งติด (แทบเป็นไปไม่ได้) |
+| 500 | `INTERNAL_ERROR` | error ที่ไม่คาดคิด เช่น เชื่อมต่อ DB ไม่ได้ (รายละเอียดอยู่ใน log ของ backend) |
 
 ## กฎการเปลี่ยนสถานะ
 
@@ -138,13 +139,13 @@ PENDING ──▶ PACKED ──▶ SHIPPED ──▶ DELIVERED
 | `DELIVERED` | ไม่ได้ (สถานะสุดท้าย) |
 | `CANCELLED` | ไม่ได้ (สถานะสุดท้าย) |
 
-กฎทั้งหมดอยู่ในตาราง `ALLOWED_TRANSITIONS` ใน `backend/app/status_rules.py` ถ้าต้องการเปลี่ยนกฎ แก้ที่ตารางนี้ที่เดียว API, ข้อความ error และปุ่มบนหน้าเว็บจะเปลี่ยนตาม
+กฎทั้งหมดอยู่ในตาราง `ALLOWED_TRANSITIONS` ใน `backend/app/status_rules.py` ถ้าต้องการเปลี่ยนกฎ แก้ที่ตารางนี้ที่เดียว API, ข้อความ error, ปุ่มบนหน้าเว็บ และทางแยก CANCELLED ในแผนภาพจะเปลี่ยนตาม (ลำดับสถานีของเส้นหลักในแผนภาพกำหนดไว้ใน `frontend/src/status.ts`)
 
 ## การตัดสินใจในการออกแบบ
 
 - **เลขพัสดุ**: `TH` + สุ่ม 12 ตัวจาก `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (ตัด 0/O/1/I ที่อ่านสับสน) ด้วย `secrets` ไม่ใช้เลขเรียง เพื่อไม่ให้เดาเลขพัสดุคนอื่นได้ ถ้าชนกับเลขเดิม (UNIQUE) จะสุ่มใหม่เองไม่เกิน 3 ครั้ง
 - **Cache-aside สำหรับ `GET /parcels/{id}`**: อ่าน Redis ก่อน ไม่เจอจึงอ่าน DB แล้วเก็บไว้ (key `parcel:{id}`, TTL `CACHE_TTL_SECONDS` default 300 วินาที)
-- **ลบ cache หลังเปลี่ยนสถานะ**: หลัง `PATCH` สำเร็จจะลบ key ทิ้ง (ไม่เขียนค่าใหม่ทับ) GET ครั้งถัดไปจึงอ่านจาก DB ซึ่งเป็นค่าล่าสุดเสมอ ส่วนรายการ (`GET /parcels`) ไม่ cache เพราะเปลี่ยนตามการแบ่งหน้าและ filter
+- **ลบ cache หลังเปลี่ยนสถานะ**: หลัง `PATCH` สำเร็จจะลบ key ทิ้ง (ไม่เขียนค่าใหม่ทับ) GET ครั้งถัดไปจึงอ่านจาก DB ซึ่งเป็นค่าล่าสุด ข้อจำกัดที่รู้อยู่: ถ้ามี GET ที่อ่าน DB ก่อน PATCH แต่เขียน cache หลัง PATCH ลบ key ไปแล้ว ค่าเก่าจะค้างใน cache ได้นานสุดเท่า TTL (โอกาสต่ำมาก ยอมรับได้ในขอบเขตนี้) ส่วนรายการ (`GET /parcels`) ไม่ cache เพราะเปลี่ยนตามการแบ่งหน้าและ filter
 - **Redis ล่มไม่ทำให้ระบบล่ม (fail-open)**: ถ้า Redis ใช้ไม่ได้ จะ log ไว้แล้วอ่าน DB ต่อ ตั้ง timeout 0.5 วินาทีและไม่ retry เพื่อไม่ให้ request ค้าง
 - **กัน request เปลี่ยนสถานะชนกัน**: ใช้ `UPDATE ... WHERE id = :id AND status = :expected RETURNING` ถ้ามีอีก request เปลี่ยนไปก่อน คำสั่งนี้จะไม่เจอแถว และตอบ 409 ให้ผู้ใช้รีเฟรช แทนการเขียนทับกันเงียบๆ
 - **HTTP status**: ข้อมูลผิดรูปแบบตอบ 422 (มาตรฐานของ FastAPI) ส่วนข้อมูลถูกรูปแบบแต่ผิดกฎสถานะตอบ 409 Conflict เพราะขัดกับสถานะปัจจุบันของพัสดุ

@@ -90,7 +90,7 @@ async function move(target: ParcelStatus) {
 
     <template v-else>
       <v-card-text>
-        <StatusLine :status="parcel.status" />
+        <StatusLine :status="parcel.status" :allowed="parcel.allowed_next_statuses" />
       </v-card-text>
 
       <v-card-text class="pt-0">

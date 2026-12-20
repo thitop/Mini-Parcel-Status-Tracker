@@ -3,13 +3,13 @@ import { computed } from 'vue'
 import { MAIN_LINE, STATUS_META } from '../status'
 import type { ParcelStatus } from '../types'
 
-// The status rules drawn as a transit line: four stations, plus the CANCELLED branch
-// that only leaves from PENDING and PACKED.
-const props = defineProps<{ status: ParcelStatus }>()
+// The status rules drawn as a transit line: four stations, plus the CANCELLED branch.
+// Whether the branch is open comes from the API, so a rule change in the backend shows here too.
+const props = defineProps<{ status: ParcelStatus; allowed: ParcelStatus[] }>()
 
 const cancelled = computed(() => props.status === 'CANCELLED')
 const current = computed(() => MAIN_LINE.indexOf(props.status)) // -1 when cancelled
-const branchOpen = computed(() => props.status === 'PENDING' || props.status === 'PACKED')
+const branchOpen = computed(() => props.allowed.includes('CANCELLED'))
 
 function stationState(index: number) {
   if (cancelled.value) return 'dimmed'
@@ -39,8 +39,8 @@ function stationState(index: number) {
       <span class="code data">CANCELLED</span>
       <span class="label">
         <template v-if="cancelled">ยกเลิกแล้ว (สถานะสุดท้าย)</template>
-        <template v-else-if="branchOpen">ทางแยก: ยกเลิกได้จาก PENDING หรือ PACKED</template>
-        <template v-else>ยกเลิกไม่ได้แล้ว เพราะพัสดุออกจาก PACKED ไปแล้ว</template>
+        <template v-else-if="branchOpen">ทางแยก: ยกเลิกได้จากสถานะปัจจุบัน</template>
+        <template v-else>ยกเลิกไม่ได้จากสถานะ {{ status }}</template>
       </span>
     </div>
   </div>

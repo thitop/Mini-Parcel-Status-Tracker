@@ -42,7 +42,7 @@ async def create_parcel(body: ParcelCreate, service: Service):
 @router.get("", response_model=ParcelListResponse, summary="List parcels, newest first", responses=errors(422))
 async def list_parcels(
     service: Service,
-    page: Annotated[int, Query(ge=1)] = 1,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,  # bound keeps OFFSET inside BIGINT
     page_size: Annotated[int, Query(ge=1, le=100)] = 10,
     status: ParcelStatus | None = None,
 ):

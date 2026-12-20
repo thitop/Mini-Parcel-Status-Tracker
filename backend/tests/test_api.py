@@ -92,7 +92,10 @@ def test_update_unknown_parcel_returns_404(client):
     assert res.status_code == 404
 
 
-@pytest.mark.parametrize("query", ["page=0", "page_size=0", "page_size=101", "status=FOO"])
+@pytest.mark.parametrize(
+    "query",
+    ["page=0", "page_size=0", "page_size=101", "status=FOO", "page=1000001", "page=99999999999999999999"],
+)
 def test_list_rejects_bad_params(client, query):
     res = client.get(f"/parcels?{query}")
     assert res.status_code == 422
@@ -106,3 +109,15 @@ def test_list_filters_by_status(client):
     body = client.get("/parcels?status=PACKED").json()
     assert [p["id"] for p in body["items"]] == [a["id"]]
     assert (body["total"], body["page"], body["page_size"], body["total_pages"]) == (1, 1, 10, 1)
+
+
+def test_unexpected_error_returns_500_envelope():
+    app = create_app()
+
+    def broken_service():
+        raise RuntimeError("database is down")
+
+    app.dependency_overrides[get_parcel_service] = broken_service
+    res = TestClient(app, raise_server_exceptions=False).get("/parcels/1")
+    assert res.status_code == 500
+    assert res.json() == {"error": {"code": "INTERNAL_ERROR", "message": "Internal server error"}}
