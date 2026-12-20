@@ -1,0 +1,21 @@
+:root {
+  --font-ui: 'Anuphan', 'Noto Sans Thai', sans-serif;
+  --font-data: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+body,
+.v-application {
+  font-family: var(--font-ui);
+}
+
+/* Tracking numbers, ids and times are data: fixed-width so columns line up. */
+.data {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+::selection {
+  background: #1b2a41;
+  color: #fff;
+}
