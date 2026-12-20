@@ -2,7 +2,6 @@
 
 เว็บแอปสำหรับบันทึกพัสดุและติดตามสถานะการจัดส่ง สร้างพัสดุ ดูรายการแบบแบ่งหน้าและกรองตามสถานะ และเปลี่ยนสถานะตามกฎที่กำหนด
 
-| ส่วน | เทคโนโลยี |
 |---|---|
 | Frontend | Vue 3 + TypeScript + Vite + Vuetify 4, serve ด้วย nginx |
 | Backend | Python 3.14, FastAPI, SQLAlchemy 2 (async) + asyncpg, redis-py |
